@@ -1,0 +1,51 @@
+# 企管车车队助手 · Fleet Agent
+
+在 AI 客户端里排查保险、年检和保养到期事项，核验加油票据，分析车队费用变化。本仓库发布车队 Skill、校验脚本和客户端配置。业务查询和操作由 [企管车官方 MCP](https://ai.qiguanche.com/mcp) 根据账号权限提供。
+
+## 安装
+
+- **WorkBuddy**：从 [企管车官方安装页](https://qiguanche.com/tools/ai-fleet/) 打开官方应用，按照页面指引安装。首次连接请在企管车页面完成授权。
+- **Claude Code / Codex**：从 [Releases](https://github.com/wk240/fleet-agent/releases) 或 [企管车官方安装页](https://qiguanche.com/tools/ai-fleet/) 下载 Skill ZIP，保留完整的 `qiguanche-fleet/` 目录。把它解压到 Claude Code 的 `~/.claude/skills/` 或 Codex 的 `~/.agents/skills/`，再按客户端运行下方命令。其他客户端可参考 [官方接入指南](https://qiguanche.com/tools/ai-fleet/agent.md)。
+
+```sh
+# Claude Code，添加后在客户端用 /mcp 授权
+claude mcp add --scope user --transport http qiguanche https://ai.qiguanche.com/mcp
+
+# Codex
+codex mcp add qiguanche --url https://ai.qiguanche.com/mcp
+codex mcp login qiguanche
+```
+
+其他支持 Streamable HTTP 和 OAuth 的客户端可以参考 [MCP 配置示例](configs/mcp.json)。已有同名连接时，先检查它是否指向官方地址。
+
+安装并授权后，可以输入 **「排查未来 30 天要办理的保险、年检和保养，列出待办和档案缺项」**。有数据时，结果包含车辆、事项、日期和可核对的来源。下面是虚构台账示例。
+
+| 车辆 | 事项 | 到期日 | 来源 |
+| --- | --- | --- | --- |
+| 示例车辆 A | 年检 | 2027-01-08 | 档案 A-001 |
+| 示例车辆 B | 商业险 | 2027-01-15 | 保单 B-001 |
+| 示例车辆 C | 保养日期待核实 | 档案缺项 | 档案 C-001 |
+
+## MCP 能力
+
+客户端连接官方 MCP 后，可以用工具发现查看当前账号可用的工具和参数。
+
+| 任务 | Skill 常用工具 |
+| --- | --- |
+| 查询车辆和车务记录 | `query_vehicles`、`query_car_records` |
+| 排查到期事项 | `analyze_expiry_warnings` |
+| 分析成本与里程 | `analyze_fleet_cost_and_mileage` |
+
+## 开发与发布
+
+`skills/qiguanche-fleet/` 是 Skill 的维护目录。Skill 中的 Python 脚本使用标准库。
+
+```sh
+python3 -B -m unittest discover -s tests
+python3 scripts/package-skill.py --zip dist/qiguanche-fleet.zip
+python3 scripts/package-skill.py --zip dist/qiguanche-fleet.zip --check
+```
+
+官网工作区使用 `--website-web /path/to/websit/web` 生成同版本的在线文件和 ZIP。GitHub 是项目的维护仓库，开源许可证见 [Apache-2.0](LICENSE)。
+
+维护者可以用 GitHub Actions 的 **Sync to Gitee** 同步 `main` 和版本标签。配置仓库变量 `GITEE_REPOSITORY`（`组织或用户/仓库`）、`GITEE_USERNAME`，以及具备目标仓库写权限的 `GITEE_TOKEN` secret。
