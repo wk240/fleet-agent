@@ -1,0 +1,573 @@
+{
+  "source_repository": "wk240/car-platform-ai-server",
+  "source_commit": "1b04515a349fb606e635e57d4bbb057d8a517658",
+  "source_contract": "src/mcp_contract.json",
+  "tools": [
+    {
+      "name": "analyze_expiry_warnings",
+      "description": "保险、年检、保养到期预警分级汇总（已过期/7天内紧急/临期）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "days_ahead": {
+            "description": "预警提前天数，默认30，上限180",
+            "type": "integer"
+          },
+          "dept_id": {
+            "description": "部门ID（可选）",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "warning_types": {
+            "description": "insurance/inspection/maintenance，默认全部",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "analyze_fleet_cost_and_mileage",
+      "description": "车队/部门/单车费用构成、总里程、百公里成本与环比分析（服务端 SQL 聚合）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dept_id": {
+            "description": "部门ID（可选）",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "end_date": {
+            "description": "结束日期 YYYY-MM-DD，默认今日",
+            "type": "string"
+          },
+          "group_by": {
+            "description": "fleet/dept/vehicle，默认fleet",
+            "type": "string"
+          },
+          "start_date": {
+            "description": "开始日期 YYYY-MM-DD，默认本月1日",
+            "type": "string"
+          },
+          "top_n": {
+            "description": "Top N 高消耗排行，默认10，最大30",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "correct_car_record",
+      "description": "更正本人 24 小时内经助手登记的车务记录（车辆不可更换；必须先 confirm=false 预检展示新旧对照，确认后提交；原记录作废并生成新单号）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "更正金额（元）；violation 允许 0（只扣分）",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "confirm": {
+            "description": "默认false为预检；用户确认后传true",
+            "type": "boolean"
+          },
+          "confirm_token": {
+            "description": "确认提交时必填的凭证",
+            "type": "string"
+          },
+          "expire_date": {
+            "description": "更正到期日 YYYY-MM-DD（insurance/inspection）",
+            "type": "string"
+          },
+          "fuel_liters": {
+            "description": "更正加油升数（仅 refuel）",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "image_urls": {
+            "description": "可选：补充图片票据链接（http(s) URL，最多 3 张；仅随更正后的新记录保存，原记录不动）",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "occur_time": {
+            "description": "更正发生时间 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss（不传保持原值）",
+            "type": "string"
+          },
+          "odometer_km": {
+            "description": "更正仪表里程（refuel/repair/maintenance）",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "receipt_code": {
+            "description": "必填：原登记返回的单号（如 JY2026120570001）",
+            "type": "string"
+          },
+          "remark": {
+            "description": "更正备注（全量替换；不传保持原值）",
+            "type": "string"
+          },
+          "station_or_shop": {
+            "description": "更正油站/修理厂/保养门店/保险公司/检测机构/违章地点（不传保持原值）",
+            "type": "string"
+          },
+          "violation_behavior": {
+            "description": "更正违章行为描述（仅 violation）",
+            "type": "string"
+          },
+          "violation_points": {
+            "description": "更正违章扣分 0-12（仅 violation；显式传 0 表示更正为 0 分）",
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "receipt_code"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_car_record",
+      "description": "登记加油/维修/保养/保险/年检/违章车务记录（必须先 confirm=false 预检并返回摘要给用户确认，再 confirm=true + confirm_token 提交；insurance/inspection 需提供 expire_date 到期日；可选 image_urls 附图片票据，≤3 张 http(s) 链接）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "金额（元）：加油金额/维修费/保养费/保费/年检费/罚款，violation 允许 0（只扣分）",
+            "type": "number"
+          },
+          "confirm": {
+            "description": "默认false为预检；用户确认后传true",
+            "type": "boolean"
+          },
+          "confirm_token": {
+            "description": "确认提交时必填的凭证",
+            "type": "string"
+          },
+          "expire_date": {
+            "description": "到期日 YYYY-MM-DD（insurance/inspection 必填，直接影响到期预警）",
+            "type": "string"
+          },
+          "fuel_liters": {
+            "description": "加油升数（refuel可选）",
+            "type": "number"
+          },
+          "image_urls": {
+            "description": "可选：图片票据链接（http(s) URL，最多 3 张，经企管车转存后随记录保存）",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "occur_time": {
+            "description": "发生时间 YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss（insurance=投保日期/inspection=年检日期/violation=违章时间，三类必填）",
+            "type": "string"
+          },
+          "odometer_km": {
+            "description": "仪表里程（公里，可选）",
+            "type": "number"
+          },
+          "record_type": {
+            "description": "必填：refuel(加油)/repair(维修)/maintenance(保养)/insurance(保险)/inspection(年检)/violation(违章)",
+            "type": "string"
+          },
+          "remark": {
+            "description": "备注",
+            "type": "string"
+          },
+          "station_or_shop": {
+            "description": "油站/修理厂/保养门店/保险公司/检测机构/违章地点（按类型）",
+            "type": "string"
+          },
+          "vehicle_id": {
+            "description": "车辆ID（先用query_vehicles获取）",
+            "type": "integer"
+          },
+          "violation_behavior": {
+            "description": "违章行为描述（violation 可选，如 超速20%以下）",
+            "type": "string"
+          },
+          "violation_points": {
+            "description": "违章扣分（violation 可选，0-12）",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "record_type"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_use_car_order",
+      "description": "提交用车申请并发起企业审批流（首次 confirm=false 预检并展示摘要；用户确认后 confirm=true+confirm_token 提交，返回申请编号，审批在企管车 App/后台进行）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "approver_nickname": {
+            "description": "审批人姓名（企业为旧审批流时需要）",
+            "type": "string"
+          },
+          "car_reason": {
+            "description": "用车事由（必填）",
+            "type": "string"
+          },
+          "car_type": {
+            "description": "车辆类型（必填，与企管车小程序同名字段一致）",
+            "type": "string"
+          },
+          "confirm": {
+            "description": "默认false为预检；用户确认后传true",
+            "type": "boolean"
+          },
+          "confirm_token": {
+            "description": "确认提交时必填的凭证",
+            "type": "string"
+          },
+          "end_datetime": {
+            "description": "结束时间 YYYY-MM-DD HH:mm:ss（必填）",
+            "type": "string"
+          },
+          "end_site": {
+            "description": "目的地（必填）",
+            "type": "string"
+          },
+          "start_datetime": {
+            "description": "开始时间 YYYY-MM-DD HH:mm:ss（必填）",
+            "type": "string"
+          },
+          "start_site": {
+            "description": "出发地（必填）",
+            "type": "string"
+          },
+          "vehicle_id": {
+            "description": "车辆ID（可选，先用 query_vehicles 获取）",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "vehicle_type": {
+            "description": "用车类型（必填，与企管车小程序同名字段一致）",
+            "type": "string"
+          }
+        },
+        "required": [
+          "car_reason",
+          "start_datetime",
+          "end_datetime",
+          "start_site",
+          "end_site",
+          "vehicle_type",
+          "car_type"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_vehicle",
+      "description": "新增车辆档案（仅具备车辆新增权限的管理员可用；必须两段式确认）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brand": {
+            "description": "品牌",
+            "type": "string"
+          },
+          "confirm": {
+            "description": "默认false为预检；用户确认后传true",
+            "type": "boolean"
+          },
+          "confirm_token": {
+            "description": "确认提交时必填的凭证",
+            "type": "string"
+          },
+          "dept_id": {
+            "description": "所属部门ID（不传默认当前用户部门）",
+            "type": "integer"
+          },
+          "engine_no": {
+            "description": "发动机号（可选）",
+            "type": "string"
+          },
+          "fuel_type": {
+            "description": "燃油种类（可选）",
+            "type": "string"
+          },
+          "model": {
+            "description": "型号",
+            "type": "string"
+          },
+          "plate_number": {
+            "description": "车牌号（必填）",
+            "type": "string"
+          },
+          "remark": {
+            "description": "备注",
+            "type": "string"
+          },
+          "vehicle_type": {
+            "description": "车辆类型",
+            "type": "string"
+          },
+          "vin": {
+            "description": "车架号（可选）",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "query_car_records",
+      "description": "查询车务记录流水（加油/维修/保养/保险/年检/违章，按时间倒序，跨度不超过90天）。加油记录有数据时返回 fuel_liters（升）与 odometer_km（仪表里程，公里）。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "end_date": {
+            "description": "结束日期 YYYY-MM-DD",
+            "type": "string"
+          },
+          "max_amount": {
+            "description": "最大金额",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "min_amount": {
+            "description": "最小金额",
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "page": {
+            "description": "页码，默认1",
+            "type": "integer"
+          },
+          "page_size": {
+            "description": "每页条数，默认20，最大50",
+            "type": "integer"
+          },
+          "plate_keyword": {
+            "description": "车牌号关键词",
+            "type": "string"
+          },
+          "record_type": {
+            "description": "必填：refuel/repair/maintenance/insurance/inspection/violation",
+            "type": "string"
+          },
+          "start_date": {
+            "description": "开始日期 YYYY-MM-DD，默认近30天",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_type"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "query_depts",
+      "description": "查询本公司部门树（部门ID、名称、父部门、状态；用于选部门或确认归属）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "keyword": {
+            "description": "部门名称关键词（模糊匹配）",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "query_drivers",
+      "description": "查询本公司司机列表（姓名/部门/驾照到期天数筛选；含电话、驾照类型、驾龄、初次领证日期、绑定车牌）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dept_id": {
+            "description": "部门ID",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "expire_days_ahead": {
+            "description": "驾照到期筛选：未来 N 天内到期（含已过期），1-365",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "name_keyword": {
+            "description": "司机姓名关键词（模糊匹配）",
+            "type": "string"
+          },
+          "page": {
+            "description": "页码，默认1",
+            "type": "integer"
+          },
+          "page_size": {
+            "description": "每页条数，默认20，最大50",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "query_vehicle_alarms",
+      "description": "查询车辆告警记录（超速/点火/熄火等，跨度不超过90天）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "alarm_code": {
+            "description": "告警代码：0超速 50点火 51熄火等",
+            "type": "string"
+          },
+          "alarm_type": {
+            "description": "告警名称关键词（如 超速）",
+            "type": "string"
+          },
+          "end_date": {
+            "description": "结束日期 YYYY-MM-DD",
+            "type": "string"
+          },
+          "page": {
+            "description": "页码，默认1",
+            "type": "integer"
+          },
+          "page_size": {
+            "description": "每页条数，默认20，最大50",
+            "type": "integer"
+          },
+          "plate_keyword": {
+            "description": "车牌号关键词",
+            "type": "string"
+          },
+          "start_date": {
+            "description": "开始日期 YYYY-MM-DD，默认近30天",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "query_vehicle_realtime_status",
+      "description": "查询车辆实时在线状态、最新位置坐标、速度、累计里程与最后上报时间",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "online_status": {
+            "description": "online/offline/moving/stopped/pullout",
+            "type": "string"
+          },
+          "page": {
+            "description": "页码，默认1",
+            "type": "integer"
+          },
+          "page_size": {
+            "description": "每页条数，默认20，最大50",
+            "type": "integer"
+          },
+          "plate_numbers": {
+            "description": "车牌号列表（精确匹配，最多50个）",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "query_vehicles",
+      "description": "查询本公司车辆档案列表与基础信息（支持车牌模糊匹配、部门、状态、车型筛选）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dept_id": {
+            "description": "部门ID",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "page": {
+            "description": "页码，默认1",
+            "type": "integer"
+          },
+          "page_size": {
+            "description": "每页条数，默认20，最大50",
+            "type": "integer"
+          },
+          "plate_keyword": {
+            "description": "车牌号关键词（支持模糊匹配）",
+            "type": "string"
+          },
+          "status": {
+            "description": "车辆状态：0启用 1停用",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "vehicle_type": {
+            "description": "车辆类型",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "revoke_use_car_order",
+      "description": "撤销本人提交的用车申请（仅审批中/待派车状态可撤；必须先 confirm=false 预检，用户确认后 confirm=true+confirm_token 提交）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "apply_id": {
+            "description": "必填：用车申请提交时返回的申请编号",
+            "type": "integer"
+          },
+          "confirm": {
+            "description": "默认false为预检；用户确认后传true",
+            "type": "boolean"
+          },
+          "confirm_token": {
+            "description": "确认提交时必填的凭证",
+            "type": "string"
+          }
+        },
+        "required": [
+          "apply_id"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

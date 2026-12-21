@@ -42,8 +42,15 @@ codex mcp login qiguanche
 
 ```sh
 python3 -B -m unittest discover -s tests
+python3 -B scripts/check-tool-contract.py
 python3 scripts/package-skill.py --zip dist/qiguanche-fleet.zip
 python3 scripts/package-skill.py --zip dist/qiguanche-fleet.zip --check
+```
+
+`contracts/mcp-tool-contract.json` 记录 Skill 使用的 MCP 工具及输入 schema 快照。总仓工作区还可将它与 AI Server 当前契约对照：
+
+```sh
+python3 -B scripts/check-tool-contract.py --contract ../ai-server/src/mcp_contract.json
 ```
 
 官网工作区使用 `--website-web /path/to/websit/web` 生成同版本的在线文件和 ZIP。GitHub 是项目的维护仓库，开源许可证见 [Apache-2.0](LICENSE)。
