@@ -49,6 +49,15 @@ python3 scripts/package-skill.py --zip dist/qiguanche-fleet.zip --check
 
 官网工作区使用 `--website-web /path/to/websit/web` 生成同版本的在线文件和 ZIP。GitHub 是项目的维护仓库，开源许可证见 [Apache-2.0](LICENSE)。
 
+### 提审 WorkBuddy 市场技能
+
+```sh
+python3 scripts/package-skill.py --zip dist/workbuddy/qiguanche-fleet.zip --workbuddy
+python3 scripts/package-skill.py --zip dist/workbuddy/qiguanche-fleet.zip --workbuddy --check
+```
+
+在 WorkBuddy 开放平台的「发布管理 → 技能」上传 ZIP，核对展示名称「企管车-车辆管理专家」和版本。市场展示分类选「办公协同」，服务类目选「工具 → 办公」。确认信息时上传企管车官方 Logo，使用 512×512 像素且不超过 500 KB 的 PNG 或 JPG。总仓内的品牌原图位于 `ai-server/connectors/workbuddy/brand/logo-1024.png`。提交后在技能列表查看审核进度。 [WorkBuddy 技能管理](https://open.workbuddy.cn/skill/all)
+
 ### 更新 MCP 契约快照
 
 1. 在 AI Server 提交工具契约变更。工具改名、删除或参数发生变化时，先检查并更新 Skill 中的引用和使用说明。
