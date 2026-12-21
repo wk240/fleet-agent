@@ -38,7 +38,7 @@ codex mcp login qiguanche
 
 ## 开发与发布
 
-`skills/qiguanche-fleet/` 是 Skill 的维护目录。Skill 中的 Python 脚本使用标准库。
+`skills/qiguanche-fleet/` 是企管车车队 Skill 的源码目录。通用规则维护在 `SKILL.md`，业务边界和场景步骤维护在 `references/`。GitHub 发行包、官网静态文件及 ZIP、WorkBuddy 连接器内的 Skill 都用本仓库的打包脚本从该目录生成。变更条目时在此处修改，再重新生成对应产物。Skill 中的 Python 脚本使用标准库。
 
 ```sh
 python3 -B -m unittest discover -s tests

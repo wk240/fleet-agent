@@ -1,8 +1,40 @@
 {
   "source_repository": "wk240/car-platform-ai-server",
-  "source_commit": "1b04515a349fb606e635e57d4bbb057d8a517658",
+  "source_commit": "2abb15f6a7e25e3c4cecac2bf8bd32bde62313b5",
   "source_contract": "src/mcp_contract.json",
   "tools": [
+    {
+      "name": "analyze_anomalies",
+      "description": "异常费用突增、高频告警与长时间离线车辆诊断",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "anomaly_types": {
+            "description": "cost_spike/high_alarm/long_offline，默认全部",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dept_id": {
+            "description": "部门ID（可选）",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "end_date": {
+            "description": "结束日期 YYYY-MM-DD，默认今日",
+            "type": "string"
+          },
+          "start_date": {
+            "description": "开始日期 YYYY-MM-DD，默认本月1日",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
     {
       "name": "analyze_expiry_warnings",
       "description": "保险、年检、保养到期预警分级汇总（已过期/7天内紧急/临期）",
@@ -59,6 +91,35 @@
           "top_n": {
             "description": "Top N 高消耗排行，默认10，最大30",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "analyze_vehicle_utilization",
+      "description": "车辆出车利用率、活跃排行与长期闲置车辆分析",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dept_id": {
+            "description": "部门ID（可选）",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "end_date": {
+            "description": "结束日期 YYYY-MM-DD，默认今日",
+            "type": "string"
+          },
+          "idle_days_threshold": {
+            "description": "长期闲置判定天数，默认14，范围1~365",
+            "type": "integer"
+          },
+          "start_date": {
+            "description": "开始日期 YYYY-MM-DD，默认本月1日",
+            "type": "string"
           }
         },
         "type": "object"
@@ -337,6 +398,22 @@
       }
     },
     {
+      "name": "get_started",
+      "description": "查看企管车 AI 车队助手的能力清单、可直接使用的示例问题，以及当前登录状态与下一步建议（不确定从哪开始时先调用）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      }
+    },
+    {
+      "name": "login",
+      "description": "登录企管车账号以解锁完整能力：查看与管理自己的真实车队。未登录时调用会发起授权（支持 MCP OAuth 的客户端会自动打开浏览器）；已登录时返回账号信息与下一步建议",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      }
+    },
+    {
       "name": "query_car_records",
       "description": "查询车务记录流水（加油/维修/保养/保险/年检/违章，按时间倒序，跨度不超过90天）。加油记录有数据时返回 fuel_liters（升）与 odometer_km（仪表里程，公里）。",
       "inputSchema": {
@@ -432,6 +509,47 @@
           "page_size": {
             "description": "每页条数，默认20，最大50",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "query_use_car_orders",
+      "description": "查询用车申请与派车单列表（按时间范围、状态、车牌、申请人筛选，跨度不超过90天）",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "applicant_keyword": {
+            "description": "申请人姓名关键词",
+            "type": "string"
+          },
+          "end_date": {
+            "description": "结束日期 YYYY-MM-DD",
+            "type": "string"
+          },
+          "page": {
+            "description": "页码，默认1",
+            "type": "integer"
+          },
+          "page_size": {
+            "description": "每页条数，默认20，最大50",
+            "type": "integer"
+          },
+          "plate_keyword": {
+            "description": "车牌号关键词",
+            "type": "string"
+          },
+          "start_date": {
+            "description": "开始日期 YYYY-MM-DD，默认近30天",
+            "type": "string"
+          },
+          "status": {
+            "description": "申请状态：1审批中 2通过 3不通过 4撤销 5作废",
+            "type": [
+              "null",
+              "integer"
+            ]
           }
         },
         "type": "object"

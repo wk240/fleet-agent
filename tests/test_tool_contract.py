@@ -55,9 +55,10 @@ class ToolContractTests(unittest.TestCase):
                 for tool in snapshot["tools"]
             ]
         }
-        live_contract["full"][0]["inputSchema"]["properties"].pop(
-            next(iter(live_contract["full"][0]["inputSchema"]["properties"]))
+        expiry_tool = next(
+            tool for tool in live_contract["full"] if tool["name"] == "analyze_expiry_warnings"
         )
+        expiry_tool["inputSchema"]["properties"].pop("days_ahead")
 
         with tempfile.TemporaryDirectory() as directory:
             contract_path = Path(directory) / "mcp_contract.json"
@@ -83,7 +84,8 @@ class ToolContractTests(unittest.TestCase):
             contract_path = workspace / "ai-server/src/mcp_contract.json"
             contract_path.parent.mkdir(parents=True)
             tools = json.loads(snapshot_path.read_text(encoding="utf-8"))["tools"]
-            tools[0]["inputSchema"]["properties"]["days_ahead"]["type"] = "string"
+            expiry_tool = next(tool for tool in tools if tool["name"] == "analyze_expiry_warnings")
+            expiry_tool["inputSchema"]["properties"]["days_ahead"]["type"] = "string"
             contract = {"full": tools + [{"name": "unreferenced_tool"}], "guest_notice": "excluded"}
 
             def git(*args):
@@ -116,7 +118,7 @@ class ToolContractTests(unittest.TestCase):
             self.assertEqual(snapshot_path.read_bytes(), updated)
             subprocess.run(command, check=True, capture_output=True)
 
-            contract["full"].pop(0)
+            contract["full"].remove(expiry_tool)
             contract_path.write_text(json.dumps(contract), encoding="utf-8")
             result = subprocess.run(command + ["--update"], capture_output=True, text=True)
             self.assertIn("uncommitted changes", result.stderr)
