@@ -47,5 +47,3 @@ python3 scripts/package-skill.py --zip dist/qiguanche-fleet.zip --check
 ```
 
 官网工作区使用 `--website-web /path/to/websit/web` 生成同版本的在线文件和 ZIP。GitHub 是项目的维护仓库，开源许可证见 [Apache-2.0](LICENSE)。
-
-维护者可以用 GitHub Actions 的 **Sync to Gitee** 同步 `main` 和版本标签。配置仓库变量 `GITEE_REPOSITORY`（`组织或用户/仓库`）、`GITEE_USERNAME`，以及具备目标仓库写权限的 `GITEE_TOKEN` secret。
