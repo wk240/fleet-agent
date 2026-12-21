@@ -47,10 +47,21 @@ python3 scripts/package-skill.py --zip dist/qiguanche-fleet.zip
 python3 scripts/package-skill.py --zip dist/qiguanche-fleet.zip --check
 ```
 
-`contracts/mcp-tool-contract.json` 记录 Skill 使用的 MCP 工具及输入 schema 快照。总仓工作区还可将它与 AI Server 当前契约对照：
-
-```sh
-python3 -B scripts/check-tool-contract.py --contract ../ai-server/src/mcp_contract.json
-```
-
 官网工作区使用 `--website-web /path/to/websit/web` 生成同版本的在线文件和 ZIP。GitHub 是项目的维护仓库，开源许可证见 [Apache-2.0](LICENSE)。
+
+### 更新 MCP 契约快照
+
+1. 在 AI Server 提交工具契约变更。工具改名、删除或参数发生变化时，先检查并更新 Skill 中的引用和使用说明。
+2. 在总仓工作区的 `fleet-agent/` 下生成并审查快照。脚本只提取 Skill 引用的工具名称、说明和输入 schema，并记录 AI Server 的来源提交。引用的工具缺失时，脚本报错并保留原快照。
+
+   ```sh
+   python3 -B scripts/check-tool-contract.py --contract ../ai-server/src/mcp_contract.json --update
+   git diff -- contracts/mcp-tool-contract.json
+   ```
+
+3. 核对参数与 Skill 文档后，运行下面的命令，再提交快照和相应的 Skill 变更。CI 使用仓库里的快照运行检查。
+
+   ```sh
+   python3 -B scripts/check-tool-contract.py --contract ../ai-server/src/mcp_contract.json
+   python3 -B -m unittest discover -s tests
+   ```

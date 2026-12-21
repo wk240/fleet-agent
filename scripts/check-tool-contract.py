@@ -1,8 +1,10 @@
-"""Check Skill tool references against the pinned and optional live MCP contract."""
+"""Check or refresh the Skill's MCP tool contract snapshot."""
 import argparse
 import json
 import re
+import subprocess
 import sys
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +27,8 @@ def documents_tool_names():
 
 
 def contract_tools(document):
+    if not isinstance(document, dict):
+        raise ValueError("MCP contract must be a JSON object.")
     tools = document.get("full", document.get("tools"))
     if not isinstance(tools, list):
         raise ValueError("MCP contract must contain a full or tools array.")
@@ -37,6 +41,69 @@ def contract_tools(document):
             raise ValueError(f"Duplicate MCP tool name: {tool['name']}")
         indexed[tool["name"]] = tool
     return indexed
+
+
+def validate_schema(name, schema):
+    if not isinstance(schema, dict) or schema.get("type") != "object":
+        raise ValueError(f"Tool has no object inputSchema: {name}")
+    if not isinstance(schema.get("properties", {}), dict):
+        raise ValueError(f"Tool inputSchema properties are invalid: {name}")
+
+
+def update_snapshot(contract_path):
+    snapshot = load_json(SNAPSHOT)
+    contract_path = contract_path.resolve()
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-C", str(contract_path.parent), *args],
+            check=True, capture_output=True,
+        ).stdout
+
+    try:
+        commit = git("rev-parse", "HEAD").decode("ascii").strip()
+        prefix = git("rev-parse", "--show-prefix").decode("utf-8").rstrip("\n")
+        source_path = prefix + contract_path.name
+        if source_path != snapshot["source_contract"]:
+            raise ValueError(f"Expected source contract at {snapshot['source_contract']}.")
+        committed = git("show", f"{commit}:{source_path}")
+    except subprocess.CalledProcessError as error:
+        raise ValueError("Provide the committed MCP contract from an AI Server Git checkout.") from error
+
+    if contract_path.read_bytes() != committed:
+        raise ValueError("The AI Server contract has uncommitted changes. Commit it before updating.")
+
+    tools = contract_tools(json.loads(committed))
+    referenced = documents_tool_names()
+    missing = referenced - tools.keys()
+    if missing:
+        raise ValueError("Skill tools missing from live MCP contract: " + ", ".join(sorted(missing)))
+
+    selected = []
+    for name in sorted(referenced):
+        tool = tools[name]
+        validate_schema(name, tool.get("inputSchema"))
+        if not isinstance(tool.get("description"), str):
+            raise ValueError(f"Tool description is missing or invalid: {name}")
+        selected.append({field: tool[field] for field in ("name", "description", "inputSchema")})
+
+    updated = {
+        "source_repository": snapshot["source_repository"],
+        "source_commit": commit,
+        "source_contract": source_path,
+        "tools": selected,
+    }
+    content = json.dumps(updated, ensure_ascii=False, indent=2) + "\n"
+    if SNAPSHOT.read_text(encoding="utf-8") != content:
+        with NamedTemporaryFile(dir=SNAPSHOT.parent, delete=False) as output:
+            temporary = Path(output.name)
+        try:
+            temporary.write_bytes(content.encode("utf-8"))
+            temporary.chmod(SNAPSHOT.stat().st_mode & 0o777)
+            temporary.replace(SNAPSHOT)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return len(selected)
 
 
 def compare_contract(live_path):
@@ -60,11 +127,10 @@ def compare_contract(live_path):
         )
 
     for name, tool in snapshot_tools.items():
-        schema = tool.get("inputSchema")
-        if not isinstance(schema, dict) or schema.get("type") != "object":
-            errors.append(f"Pinned tool has no object inputSchema: {name}")
-        elif not isinstance(schema.get("properties", {}), dict):
-            errors.append(f"Pinned tool inputSchema properties are invalid: {name}")
+        try:
+            validate_schema(name, tool.get("inputSchema"))
+        except ValueError as error:
+            errors.append(str(error))
 
     if live_path is not None:
         live_tools = contract_tools(load_json(live_path))
@@ -78,7 +144,7 @@ def compare_contract(live_path):
             for field in ("description", "inputSchema"):
                 if live_tools[name].get(field) != snapshot_tools[name].get(field):
                     errors.append(
-                        f"Tool {field} changed for {name}; refresh the pinned contract."
+                        f"Tool {field} changed for {name}. Review the Skill, then run with --update."
                     )
 
     return errors, len(referenced)
@@ -91,11 +157,18 @@ def main():
         type=Path,
         help="also compare the pinned snapshot with an authoritative MCP contract JSON",
     )
+    parser.add_argument("--update", action="store_true", help="refresh the snapshot from --contract")
     args = parser.parse_args()
+    if args.update and args.contract is None:
+        parser.error("--update requires --contract")
 
     try:
+        if args.update:
+            count = update_snapshot(args.contract)
+            print(f"Synchronized {count} Skill tools. Review the snapshot diff before committing.")
+            return
         errors, count = compare_contract(args.contract)
-    except (OSError, json.JSONDecodeError, ValueError) as error:
+    except (OSError, KeyError, ValueError) as error:
         parser.exit(1, f"MCP contract check failed: {error}\n")
 
     if errors:
